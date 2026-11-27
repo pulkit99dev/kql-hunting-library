@@ -1,0 +1,18 @@
+// Inbound mail from lookalike domains
+// MITRE ATT&CK : T1566, T1583.001
+// Data source  : Defender XDR: EmailEvents
+// What it finds: Senders whose domain contains your brand name but is not one of your real domains, such as contoso-support.com or contoso.co.
+// Tuning       : Set Brand and OwnDomains for your organisation. Add partner domains to OwnDomains if they share the brand.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let Brand = "contoso";                                         // your brand keyword
+let OwnDomains = dynamic(["contoso.com", "contoso.co.uk"]);    // your real sending domains
+EmailEvents
+| where Timestamp > ago(14d)
+| where EmailDirection == "Inbound"
+| where SenderFromDomain has Brand or SenderMailFromDomain has Brand
+| where SenderFromDomain !in~ (OwnDomains)
+| summarize Emails = count(), Recipients = dcount(RecipientEmailAddress), Subjects = make_set(Subject, 10),
+            Delivered = countif(DeliveryAction == "Delivered"), FirstSeen = min(Timestamp)
+            by SenderFromDomain, SenderMailFromDomain, SenderIPv4
+| order by FirstSeen desc

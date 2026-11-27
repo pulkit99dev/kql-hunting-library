@@ -1,0 +1,16 @@
+// Inbox rules that hide or forward mail
+// MITRE ATT&CK : T1564.008, T1114.003
+// Data source  : Sentinel: OfficeActivity (Exchange)
+// What it finds: New or changed inbox rules that delete mail, move it to obscure folders, mark it read, or forward it outside: typical after a mailbox compromise.
+// Tuning       : Users do create cleanup rules; focus on rules with finance keywords, external forwarding or creation right after a risky sign-in.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+OfficeActivity
+| where TimeGenerated > ago(14d)
+| where OfficeWorkload == "Exchange"
+| where Operation in~ ("New-InboxRule", "Set-InboxRule", "UpdateInboxRules", "Set-Mailbox")
+| where Parameters has_any ("DeleteMessage", "MoveToFolder", "MarkAsRead", "ForwardTo", "ForwardAsAttachmentTo",
+                            "RedirectTo", "ForwardingSmtpAddress", "RSS", "Archive", "Conversation History")
+| extend Keywords = iff(Parameters has_any ("invoice", "payment", "wire", "bank", "payroll", "urgent"), "finance keywords", "")
+| project TimeGenerated, UserId, Operation, ClientIP, Keywords, Parameters
+| order by TimeGenerated desc

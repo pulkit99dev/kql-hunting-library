@@ -1,0 +1,18 @@
+// Users who clicked a phishing link before it was removed
+// MITRE ATT&CK : T1566.002, T1204.001
+// Data source  : Defender XDR: UrlClickEvents, EmailPostDeliveryEvents, EmailEvents
+// What it finds: Emails later pulled by Zero-hour auto purge (ZAP) for phish or malware, joined to Safe Links clicks: the users you need to call first.
+// Tuning       : Requires Safe Links. ClickAllowed and IsClickedThrough show who actually reached the page.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let zapped = EmailPostDeliveryEvents
+| where Timestamp > ago(7d)
+| where ActionType in ("Phish ZAP", "Malware ZAP")
+| project NetworkMessageId, ZapTime = Timestamp, ZapAction = ActionType;
+UrlClickEvents
+| where Timestamp > ago(7d)
+| join kind=inner zapped on NetworkMessageId
+| where Timestamp < ZapTime
+| join kind=leftouter (EmailEvents | where Timestamp > ago(8d) | project NetworkMessageId, Subject, SenderFromAddress) on NetworkMessageId
+| project ClickTime = Timestamp, AccountUpn, Url, ActionType, IsClickedThrough, ZapTime, ZapAction, Subject, SenderFromAddress
+| order by ClickTime desc
