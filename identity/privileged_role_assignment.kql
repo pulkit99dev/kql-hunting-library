@@ -1,0 +1,22 @@
+// Privileged Entra ID role assigned
+// MITRE ATT&CK : T1098.003
+// Data source  : Sentinel: AuditLogs
+// What it finds: Someone added to a highly privileged Entra ID directory role, with who did it and from where.
+// Tuning       : Expected during onboarding; cross-check with your change tickets or PIM activations.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let PrivilegedRoles = dynamic(["Global Administrator", "Privileged Role Administrator", "Security Administrator",
+    "Exchange Administrator", "SharePoint Administrator", "Application Administrator", "Cloud Application Administrator",
+    "User Administrator", "Authentication Administrator", "Privileged Authentication Administrator", "Hybrid Identity Administrator"]);
+AuditLogs
+| where TimeGenerated > ago(30d)
+| where OperationName in ("Add member to role", "Add eligible member to role", "Add member to role completed (PIM activation)")
+| extend Target = tostring(TargetResources[0].userPrincipalName)
+| mv-expand Prop = TargetResources[0].modifiedProperties
+| where tostring(Prop.displayName) == "Role.DisplayName"
+| extend Role = trim(@'"', tostring(Prop.newValue))
+| where Role in (PrivilegedRoles)
+| extend Actor = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),
+         ActorIP = tostring(InitiatedBy.user.ipAddress)
+| project TimeGenerated, OperationName, Role, Target, Actor, ActorIP, Result
+| order by TimeGenerated desc

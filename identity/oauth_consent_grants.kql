@@ -1,0 +1,20 @@
+// OAuth app consent grants
+// MITRE ATT&CK : T1528
+// Data source  : Sentinel: AuditLogs
+// What it finds: Users or admins granting an application access to data: the entry point for consent phishing.
+// Tuning       : Look hardest at apps with broad scopes (Mail.Read, Files.ReadWrite.All, offline_access) and few users.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+AuditLogs
+| where TimeGenerated > ago(30d)
+| where OperationName == "Consent to application"
+| extend App = tostring(TargetResources[0].displayName),
+         AppId = tostring(TargetResources[0].id),
+         User = tostring(InitiatedBy.user.userPrincipalName),
+         IP = tostring(InitiatedBy.user.ipAddress)
+| mv-expand Prop = TargetResources[0].modifiedProperties
+| where tostring(Prop.displayName) in ("ConsentAction.Permissions", "ConsentContext.IsAdminConsent")
+| summarize Details = make_bag(bag_pack(tostring(Prop.displayName), tostring(Prop.newValue))) by TimeGenerated, App, AppId, User, IP, Result
+| extend Permissions = tostring(Details["ConsentAction.Permissions"]), AdminConsent = tostring(Details["ConsentContext.IsAdminConsent"])
+| project TimeGenerated, User, App, AppId, AdminConsent, Permissions, IP, Result
+| order by TimeGenerated desc

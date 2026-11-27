@@ -1,0 +1,21 @@
+// Successful sign-in from a country new for that user
+// MITRE ATT&CK : T1078.004
+// Data source  : Sentinel: SigninLogs
+// What it finds: Compares the last day of successful interactive sign-ins with each user's 30-day baseline and shows first-time countries.
+// Tuning       : Travel and VPN exits create noise; enrich with device compliance and MFA detail before escalating.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let Baseline = SigninLogs
+| where TimeGenerated between (ago(30d) .. ago(1d))
+| where ResultType == "0"
+| summarize KnownCountries = make_set(tostring(LocationDetails.countryOrRegion)) by UserPrincipalName;
+SigninLogs
+| where TimeGenerated > ago(1d)
+| where ResultType == "0"
+| extend Country = tostring(LocationDetails.countryOrRegion)
+| where isnotempty(Country)
+| join kind=inner Baseline on UserPrincipalName
+| where not(set_has_element(KnownCountries, Country))
+| project TimeGenerated, UserPrincipalName, Country, City = tostring(LocationDetails.city), IPAddress,
+          AppDisplayName, ClientAppUsed, DeviceDetail, KnownCountries
+| order by TimeGenerated desc

@@ -1,0 +1,24 @@
+// MFA fatigue (push bombing)
+// MITRE ATT&CK : T1621
+// Data source  : Sentinel: SigninLogs
+// What it finds: A user denying or ignoring many MFA prompts in a short window, then a successful sign-in: the push-bombing pattern.
+// Tuning       : Users with flaky authenticator apps can generate denials. Prioritise rows where Success is true.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let Window = 1h;
+let Threshold = 5;
+let failures = SigninLogs
+| where TimeGenerated > ago(7d)
+| where ResultType == "500121"          // strong authentication failed or was denied
+| summarize MfaFailures = count(), IPs = tostring(make_set(IPAddress, 10)), Apps = tostring(make_set(AppDisplayName, 10))
+            by UserPrincipalName, WindowStart = bin(TimeGenerated, Window)
+| where MfaFailures >= Threshold;
+let successes = SigninLogs
+| where TimeGenerated > ago(7d) and ResultType == "0"
+| project UserPrincipalName, SuccessTime = TimeGenerated, SuccessIP = IPAddress;
+failures
+| join kind=leftouter successes on UserPrincipalName
+| extend InWindow = isnotnull(SuccessTime) and SuccessTime between (WindowStart .. (WindowStart + Window + 2h))
+| summarize SuccessAfterPrompts = countif(InWindow), SuccessIPs = make_set_if(SuccessIP, InWindow, 10)
+            by UserPrincipalName, WindowStart, MfaFailures, IPs, Apps
+| order by SuccessAfterPrompts desc, MfaFailures desc
