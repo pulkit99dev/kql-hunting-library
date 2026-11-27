@@ -1,0 +1,16 @@
+// Mass file download from SharePoint or OneDrive
+// MITRE ATT&CK : T1530, T1567
+// Data source  : Sentinel: OfficeActivity
+// What it finds: A user downloading or syncing an unusually large number of files in an hour: data theft before resignation, or a compromised account.
+// Tuning       : Sync clients and backup tools produce bursts; exclude service accounts and raise Threshold for heavy users.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let Threshold = 200;
+OfficeActivity
+| where TimeGenerated > ago(7d)
+| where OfficeWorkload in ("SharePoint", "OneDrive")
+| where Operation in ("FileDownloaded", "FileSyncDownloadedFull")
+| summarize Files = count(), Sites = make_set(Site_Url, 10), SampleFiles = make_set(SourceFileName, 20), IPs = make_set(ClientIP, 5)
+            by UserId, bin(TimeGenerated, 1h)
+| where Files >= Threshold
+| order by Files desc
