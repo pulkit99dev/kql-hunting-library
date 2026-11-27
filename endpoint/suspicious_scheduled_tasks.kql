@@ -1,0 +1,15 @@
+// Scheduled tasks running from user-writable paths
+// MITRE ATT&CK : T1053.005
+// Data source  : Defender XDR: DeviceProcessEvents
+// What it finds: schtasks /create pointing at AppData, Temp, Public or ProgramData, or launching a script host.
+// Tuning       : Software updaters (browsers, Teams, OneDrive) create tasks under AppData. Exclude by task name once reviewed.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+DeviceProcessEvents
+| where Timestamp > ago(14d)
+| where FileName =~ "schtasks.exe" and ProcessCommandLine has "/create"
+| where ProcessCommandLine has_any (@"\AppData\", @"\Temp\", @"\Users\Public\", @"\ProgramData\", "powershell", "mshta", "wscript", "cscript", "rundll32", "regsvr32", "http")
+| extend TaskName = extract(@"(?i)/tn\s+""?([^""/]+)", 1, ProcessCommandLine),
+         TaskRuns = extract(@"(?i)/tr\s+(""[^""]+""|\S+)", 1, ProcessCommandLine)
+| project Timestamp, DeviceName, AccountName, TaskName, TaskRuns, ProcessCommandLine, InitiatingProcessFileName
+| order by Timestamp desc

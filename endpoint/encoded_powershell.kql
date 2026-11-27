@@ -1,0 +1,15 @@
+// Encoded PowerShell command lines
+// MITRE ATT&CK : T1059.001, T1027
+// Data source  : Defender XDR: DeviceProcessEvents
+// What it finds: PowerShell launched with -EncodedCommand (or any abbreviation), with the payload decoded for fast review.
+// Tuning       : Exclude known management tools by InitiatingProcessFileName or account. Some encoded payloads are UTF-16 and may decode with gaps.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+DeviceProcessEvents
+| where Timestamp > ago(7d)
+| where FileName in~ ("powershell.exe", "pwsh.exe")
+| where ProcessCommandLine matches regex @"(?i)\s-(e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+[A-Za-z0-9+/=]{20,}"
+| extend Encoded = extract(@"(?i)\s-e\w*\s+([A-Za-z0-9+/=]{20,})", 1, ProcessCommandLine)
+| extend Decoded = replace_regex(base64_decode_tostring(Encoded), @"\x00", "")   // PowerShell encodes UTF-16LE; strip the null bytes
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, Decoded, ProcessCommandLine
+| order by Timestamp desc

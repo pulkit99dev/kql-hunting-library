@@ -1,0 +1,18 @@
+// Remote monitoring and management (RMM) tools
+// MITRE ATT&CK : T1219
+// Data source  : Defender XDR: DeviceProcessEvents
+// What it finds: Remote access software that attackers love because it looks legitimate. Shows which devices run which tool.
+// Tuning       : Remove the tools your IT team officially uses, then alert on anything left.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let rmm = dynamic(["anydesk.exe", "teamviewer.exe", "tv_w32.exe", "tv_x64.exe", "screenconnect.windowsclient.exe",
+                   "screenconnect.clientservice.exe", "connectwisecontrol.client.exe", "atera_agent.exe", "splashtop.exe",
+                   "srmanager.exe", "rustdesk.exe", "remoteutilities.exe", "rutserv.exe", "netsupport.exe", "client32.exe",
+                   "meshagent.exe", "tacticalrmm.exe", "ngrok.exe", "simplehelp.exe", "rcmd.exe"]);
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName in~ (rmm)
+| summarize FirstSeen = min(Timestamp), LastSeen = max(Timestamp), Launches = count(),
+            Accounts = make_set(AccountName, 10), Paths = make_set(FolderPath, 5)
+            by DeviceName, Tool = tolower(FileName)
+| order by FirstSeen desc

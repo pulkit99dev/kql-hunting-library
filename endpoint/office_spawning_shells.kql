@@ -1,0 +1,16 @@
+// Office apps spawning script hosts or shells
+// MITRE ATT&CK : T1566.001, T1204.002
+// Data source  : Defender XDR: DeviceProcessEvents
+// What it finds: Word, Excel, PowerPoint, Outlook or OneNote launching a command interpreter: the classic malicious-document chain.
+// Tuning       : Some line-of-business macros legitimately start cmd.exe; baseline by command line before alerting.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let officeApps = dynamic(["winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe", "msaccess.exe", "mspub.exe"]);
+let children = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe",
+                        "rundll32.exe", "regsvr32.exe", "certutil.exe", "bitsadmin.exe", "msbuild.exe", "installutil.exe"]);
+DeviceProcessEvents
+| where Timestamp > ago(14d)
+| where InitiatingProcessFileName in~ (officeApps) and FileName in~ (children)
+| project Timestamp, DeviceName, AccountName, Parent = InitiatingProcessFileName, Child = FileName,
+          ProcessCommandLine, ParentCommandLine = InitiatingProcessCommandLine
+| order by Timestamp desc

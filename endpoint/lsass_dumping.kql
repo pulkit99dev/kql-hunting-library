@@ -1,0 +1,14 @@
+// LSASS memory dumping via command line
+// MITRE ATT&CK : T1003.001
+// Data source  : Defender XDR: DeviceProcessEvents
+// What it finds: Command lines that dump LSASS memory with ProcDump, comsvcs.dll MiniDump, rdrleakdiag or Task Manager-style tooling.
+// Tuning       : Legitimate crash-dump collection by support teams can match; confirm the account and ticket.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where (ProcessCommandLine has "lsass" and ProcessCommandLine has_any ("procdump", "-ma ", "/ma ", "minidump", "dumpert", "nanodump"))
+     or (ProcessCommandLine has "comsvcs" and ProcessCommandLine has "MiniDump")
+     or (FileName =~ "rdrleakdiag.exe" and ProcessCommandLine has "/fullmemdmp")
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName
+| order by Timestamp desc

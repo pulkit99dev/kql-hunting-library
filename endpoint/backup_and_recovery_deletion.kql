@@ -1,0 +1,16 @@
+// Shadow copy and backup deletion
+// MITRE ATT&CK : T1490
+// Data source  : Defender XDR: DeviceProcessEvents
+// What it finds: Commands that remove shadow copies, backup catalogs or Windows recovery: a common step right before ransomware encryption.
+// Tuning       : Rarely legitimate. Treat hits as urgent and check the same device for mass file changes.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where (FileName =~ "vssadmin.exe" and ProcessCommandLine has_any ("delete shadows", "resize shadowstorage"))
+     or (FileName =~ "wmic.exe" and ProcessCommandLine has "shadowcopy" and ProcessCommandLine has "delete")
+     or (FileName =~ "wbadmin.exe" and ProcessCommandLine has_any ("delete catalog", "delete systemstatebackup", "delete backup"))
+     or (FileName =~ "bcdedit.exe" and ProcessCommandLine has_any ("recoveryenabled no", "bootstatuspolicy ignoreallfailures"))
+     or (FileName in~ ("powershell.exe", "pwsh.exe") and ProcessCommandLine has "Win32_ShadowCopy" and ProcessCommandLine has_any ("Delete", "Remove-"))
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName
+| order by Timestamp desc

@@ -1,0 +1,17 @@
+// Rare binaries in user-writable paths talking to the internet
+// MITRE ATT&CK : T1071, T1105
+// Data source  : Defender XDR: DeviceNetworkEvents
+// What it finds: Executables running from AppData, Temp, Downloads or Public that make public connections and are seen on only a few devices in the fleet.
+// Tuning       : Raise or lower MaxDevices for your fleet size. Signed updaters (Zoom, Teams) can appear; check signer and hash reputation.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+let MaxDevices = 3;
+DeviceNetworkEvents
+| where Timestamp > ago(7d)
+| where RemoteIPType == "Public"
+| where InitiatingProcessFolderPath has_any (@"\AppData\Local\Temp\", @"\Downloads\", @"\Users\Public\", @"\AppData\Roaming\", @"\Windows\Temp\")
+| summarize Devices = dcount(DeviceId), DeviceNames = make_set(DeviceName, 10), Destinations = make_set(RemoteUrl, 20),
+            RemoteIPs = make_set(RemoteIP, 20), Connections = count()
+            by InitiatingProcessFileName, InitiatingProcessSHA256, InitiatingProcessFolderPath
+| where Devices <= MaxDevices
+| order by Connections desc

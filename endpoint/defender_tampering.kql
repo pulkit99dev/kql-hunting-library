@@ -1,0 +1,21 @@
+// Microsoft Defender tampering and exclusions
+// MITRE ATT&CK : T1562.001
+// Data source  : Defender XDR: DeviceProcessEvents, DeviceRegistryEvents
+// What it finds: Attempts to switch off Defender protections or add exclusions from the command line or registry.
+// Tuning       : Some deployment tooling adds exclusions during software installs; whitelist by initiating process after review.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+union
+(DeviceProcessEvents
+ | where Timestamp > ago(30d)
+ | where ProcessCommandLine has_any ("Set-MpPreference", "Add-MpPreference")
+ | where ProcessCommandLine has_any ("DisableRealtimeMonitoring", "DisableBehaviorMonitoring", "DisableIOAVProtection",
+                                     "DisableScriptScanning", "ExclusionPath", "ExclusionProcess", "ExclusionExtension")
+ | extend Detail = ProcessCommandLine),
+(DeviceRegistryEvents
+ | where Timestamp > ago(30d)
+ | where RegistryKey has @"\Policies\Microsoft\Windows Defender"
+ | where RegistryValueName in~ ("DisableAntiSpyware", "DisableRealtimeMonitoring", "DisableBehaviorMonitoring") and RegistryValueData == "1"
+ | extend Detail = strcat(RegistryKey, "\\", RegistryValueName, " = ", RegistryValueData))
+| project Timestamp, DeviceName, ActionType, Detail, InitiatingProcessFileName, InitiatingProcessAccountName
+| order by Timestamp desc

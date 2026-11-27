@@ -1,0 +1,17 @@
+// Living-off-the-land binaries downloading files
+// MITRE ATT&CK : T1105, T1218
+// Data source  : Defender XDR: DeviceProcessEvents
+// What it finds: Built-in Windows tools (certutil, bitsadmin, mshta, regsvr32, curl...) used to pull content from the internet.
+// Tuning       : curl.exe and bitsadmin are used by some installers and updaters; exclude known parent processes after a first review.
+// Author       : Pulkit Nagpal | github.com/pulkit99dev/kql-hunting-library
+
+DeviceProcessEvents
+| where Timestamp > ago(7d)
+| where (FileName =~ "certutil.exe" and ProcessCommandLine has_any ("urlcache", "-split", "verifyctl") and ProcessCommandLine has "http")
+     or (FileName =~ "bitsadmin.exe" and ProcessCommandLine has "/transfer")
+     or (FileName =~ "mshta.exe" and ProcessCommandLine has_any ("http:", "https:", "javascript:", "vbscript:"))
+     or (FileName =~ "regsvr32.exe" and ProcessCommandLine has_all ("/i:", "http"))
+     or (FileName in~ ("curl.exe", "wget.exe") and ProcessCommandLine has_any ("-o ", "--output", "-O ") and ProcessCommandLine has "http")
+     or (FileName in~ ("powershell.exe", "pwsh.exe") and ProcessCommandLine has_any ("DownloadString", "DownloadFile", "Invoke-WebRequest", "iwr ", "Start-BitsTransfer", "Net.WebClient"))
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine
+| order by Timestamp desc
